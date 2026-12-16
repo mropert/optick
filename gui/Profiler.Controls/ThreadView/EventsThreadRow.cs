@@ -287,7 +287,7 @@ namespace Profiler.Controls
 						Entry entry = (node as EventNode).Entry;
 						Interval intervalPx = scroll.TimeToPixel(entry);
 
-						if (intervalPx.Width < TextDrawThreshold || intervalPx.Right < 0.0 || level >= MaxDepth)
+						if (intervalPx.Width < TextDrawThreshold || intervalPx.Right < 0.0 || level >= MaxDepth || intervalPx.Left > scroll.Width)
 							return false;
 
 						if (intervalPx.Left < 0.0)
@@ -398,16 +398,18 @@ namespace Profiler.Controls
 						return false;
 					}
 
-					if (level == desiredLevel)
+                    EventNode evNode = (node as EventNode);
+                    if (!evNode.Entry.Intersect(tick.Start))
 					{
-						EventNode evNode = (node as EventNode);
-						if (evNode.Entry.Intersect(tick.Start))
-						{
-							resultFrame = frame;
-							resultNode = evNode;
-							resultLevel = level;
-							return false;
-						}
+						return false;
+					}
+
+                    if (level == desiredLevel)
+					{
+						resultFrame = frame;
+						resultNode = evNode;
+						resultLevel = level;
+						return false;
 					}
 
 					return true;
