@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Instrumentation library (OptickCore) and the console sample, on every supported OS.
+  core:
+    name: Core (${{ matrix.name }}, ${{ matrix.config }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+        name: [Windows MSVC, Linux GCC, Linux Clang, macOS Clang]
+        include:
+          - name: Windows MSVC
+            os: windows-latest
+            cmake_args: -DOPTICK_USE_D3D12=ON -DOPTICK_USE_VULKAN=OFF
+          - name: Linux GCC
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+            cmake_args: -DOPTICK_USE_VULKAN=ON
+          - name: Linux Clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            cmake_args: -DOPTICK_USE_VULKAN=ON
+          - name: macOS Clang
+            os: macos-latest
+            cmake_args: -DOPTICK_USE_VULKAN=OFF
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev
+
+      - name: Configure
+        shell: bash
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DOPTICK_BUILD_CONSOLE_SAMPLE=ON
+          ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel
+
+  # Windows-only WPF viewer.
+  gui:
+    name: GUI (${{ matrix.config }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore packages
+        run: nuget restore gui/OptickApp_vs2022.sln
+
+      - name: Build
+        run: msbuild gui/OptickApp_vs2022.sln /t:Rebuild /m /p:Configuration=${{ matrix.config }} /p:Platform=x64
+
+      - name: Upload Optick.exe
+        if: matrix.config == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Optick-gui-x64
+          path: gui/Bin/Release/x64/Optick.exe
+          if-no-files-found: error

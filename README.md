@@ -1,14 +1,16 @@
-# [Optick: C++ Profiler For Games](https://optick.dev)
-![GitHub](https://img.shields.io/github/license/bombomby/optick.svg) ![GitHub release](https://img.shields.io/github/release/bombomby/optick.svg) <br/>
-![](https://optick.dev/images/screenshots/optick/Optick.png)
+# Optick: C++ Profiler For Games
+![GitHub](https://img.shields.io/github/license/mropert/optick.svg) ![GitHub release](https://img.shields.io/github/release/mropert/optick.svg) <br/>
+![](docs/images/Optick.png)
 Optick is a super-lightweight C++ profiler for Games.<br/>
 It provides access for all the necessary tools required for efficient performance analysis and optimization:<br/>
 instrumentation, switch-contexts, sampling, GPU counters.<br/>
 > Looking for 'Brofiler'? It has been renamed to 'Optick', so you are in the right place.
 ## Build Status
-| Windows (x64: msvc) | Linux (x64: clang, gcc) | MacOS (x64: clang, gcc) | Static Code Analysis |
-| ------- | ----- | ----- | --------------------- |
-| [![Windows Build status](https://ci.appveyor.com/api/projects/status/bu5smbuh1d2lcsf6?svg=true)](https://ci.appveyor.com/project/bombomby/optick) | [![Linux+MacOS Build Status](https://travis-ci.org/bombomby/optick.svg)](https://travis-ci.org/bombomby/optick) | [![Linux+MacOS Build Status](https://travis-ci.org/bombomby/optick.svg)](https://travis-ci.org/bombomby/optick) | [![Total alerts](https://img.shields.io/lgtm/alerts/g/bombomby/optick.svg?logo=lgtm&logoWidth=18)](https://lgtm.com/projects/g/bombomby/optick/alerts/) [![Codacy Badge](https://api.codacy.com/project/badge/Grade/3195c1fa7d554dc1bb9d45dd30454b48)](https://www.codacy.com/app/bombomby/optick?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=bombomby/optick&amp;utm_campaign=Badge_Grade) |
+[![Build](https://github.com/mropert/optick/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/mropert/optick/actions/workflows/build.yml)
+
+| Core library | GUI |
+| ------------ | --- |
+| Windows (x64: MSVC), Linux (x64: GCC, Clang), macOS (arm64: Apple Clang) | Windows (x64) |
 
 | Features | Windows | Linux | MacOS | XBox | PS4 | UE4 |
 | -------- | ------- | ----- | ----- | ---- | --- | --- |
@@ -81,7 +83,7 @@ Open solution `build\vs2017\Optick.sln` with generated samples.
 
 | [WindowsD3D12](https://github.com/bombomby/optick/tree/master/samples/WindowsD3D12) | [WindowsVulkan](https://github.com/bombomby/optick/tree/master/samples/WindowsVulkan) | [ConsoleApp](https://github.com/bombomby/optick/tree/master/samples/ConsoleApp) |
 | ---------- | ------------ | ------------- |
-| ![WindowsD3D12](https://optick.dev/images/screenshots/optick/WindowsD3D12.png) | ![WindowsVulkan](https://optick.dev/images/screenshots/optick/WindowsVulkan.png) | ![ConsoleApp](https://optick.dev/images/screenshots/optick/ConsoleApp2.png) |
+| ![WindowsD3D12](docs/images/WindowsD3D12.png) | ![WindowsVulkan](docs/images/WindowsVulkan.png) | ![ConsoleApp](docs/images/ConsoleApp2.png) |
 | DirectX12 multithreading sample with Optick integration | SaschaWillems's vulkan multithreading sample with Optick integration | Basic ConsoleApp with Optick integration  (Windows, Linux, MacOS) |
 
 ## Brofiler
