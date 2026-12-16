@@ -93,7 +93,7 @@ namespace Profiler.Data
 		}
 	}
 
-	public class FrameGroupStats : INotifyPropertyChanged
+	public class FrameGroupStats
 	{
 		public FrameGroupStats(FrameGroup group)
 		{
@@ -114,8 +114,6 @@ namespace Profiler.Data
 		public UInt64 NumTags { get; set; }
 		public UInt64 NumSysCalls { get; set; }
 		public UInt64 NumCallstacks { get; set; }
-
-		public event PropertyChangedEventHandler PropertyChanged;
 	}
 
 
