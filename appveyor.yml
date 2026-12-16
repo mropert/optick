@@ -20,4 +20,4 @@ build_script:
   - cd build/vs2019
   - MsBuild Optick.sln /t:Rebuild /p:Configuration=%CONFIGURATION%
   - cd ../../gui
-  - MsBuild OptickApp_vs2022.sln /t:Rebuild /p:Configuration=%CONFIGURATION%
+  - MsBuild OptickApp_vs2022.sln /t:Rebuild /p:Configuration=%CONFIGURATION% /p:Platform=x64
