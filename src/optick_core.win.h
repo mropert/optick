@@ -956,7 +956,8 @@ void OnThreadEvent(PEVENT_RECORD eventRecord)
 	switch (eventRecord->EventHeader.EventDescriptor.Opcode)
 	{
 	case CSwitch::OPCODE:
-		if (sizeof(CSwitch) == eventRecord->UserDataLength)
+		// More recent versions of Windows have expanded this struct, but the layout seems backward compatible
+		if (eventRecord->UserDataLength >= sizeof(CSwitch))
 		{
 			CSwitch* pSwitchEvent = (CSwitch*)eventRecord->UserData;
 
