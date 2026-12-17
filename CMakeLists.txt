@@ -75,6 +75,8 @@ endif()
 if(MSVC)
 	# temporary solution to unblock C++17 users
 	target_compile_definitions(OptickCore PRIVATE _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS)
+	target_compile_options(OptickCore PRIVATE "/Z7")
+	target_link_options(OptickCore PRIVATE "/DEBUG")
 endif()
 
 set(EXTRA_LIBS ${EXTRA_LIBS} OptickCore)
