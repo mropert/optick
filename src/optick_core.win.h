@@ -604,6 +604,16 @@ TraceQueryInformation(
 #include <evntcons.h>
 #endif //DECLARE_ETW
 
+#if OPTICK_PC
+// Use our own session in system logger mode (Windows 8+) rather than the single, machine-wide "NT Kernel Logger".
+// Other tools (Tracy, xperf/WPR, ...) also use "NT Kernel Logger": sharing it means each tool stops the other's session.
+#define OPTICK_ETW_SYSTEM_LOGGER 1
+#define OPTICK_ETW_SESSION_NAME TEXT("Optick Kernel Session")
+#else
+#define OPTICK_ETW_SYSTEM_LOGGER 0
+#define OPTICK_ETW_SESSION_NAME KERNEL_LOGGER_NAME
+#endif
+
 namespace Optick
 {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -632,11 +642,19 @@ struct ETWRuntime
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 class ETW : public Trace
 {
-	static const int ETW_BUFFER_SIZE = 1024 << 10; // 1Mb
+	static const int ETW_BUFFER_SIZE = 1024; // In KB (1Mb)
 	static const int ETW_BUFFER_COUNT = 32;
+	static const int ETW_FLUSH_TIMER = 1; // In seconds
 	static const int ETW_MAXIMUM_SESSION_NAME = 1024;
 
-	EVENT_TRACE_PROPERTIES *traceProperties;
+	// EVENT_TRACE_PROPERTIES followed by room for the names ETW writes back (session name, log file name).
+	// Shared by every StartTrace/ControlTrace call: InitTraceProperties/ResetTraceProperties rebuild it before each use.
+	struct TraceProperties
+	{
+		EVENT_TRACE_PROPERTIES properties;
+		WCHAR names[ETW_MAXIMUM_SESSION_NAME + MAX_PATH];
+	};
+	TraceProperties traceProperties;
 	EVENT_TRACE_LOGFILE logFile;
 	TRACEHANDLE traceSessionHandle;
 	TRACEHANDLE openedHandle;
@@ -648,6 +666,9 @@ class ETW : public Trace
 
 	static DWORD WINAPI RunProcessTraceThreadFunction(LPVOID parameter);
 	static void AdjustPrivileges();
+	EVENT_TRACE_PROPERTIES* EmptyTraceProperties();
+	EVENT_TRACE_PROPERTIES* InitTraceProperties(Mode::Type mode);
+	void StopSessionByName();
 
 	unordered_map<uint64_t, const EventDescription*> syscallDescriptions;
 public:
@@ -1170,8 +1191,7 @@ void ETW::AdjustPrivileges()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ETW::ETW()
-	: traceProperties(nullptr)
-	, traceSessionHandle(INVALID_TRACEHANDLE)
+	: traceSessionHandle(INVALID_TRACEHANDLE)
 	, openedHandle(INVALID_TRACEHANDLE)
 	, processThreadHandle(INVALID_HANDLE_VALUE)
 	, currentProcessId((DWORD)-1)
@@ -1181,6 +1201,67 @@ ETW::ETW()
 
 	OPTICK_ASSERT(g_ETW == nullptr, "Can't create more than one ETW session");
 	g_ETW = this;
+}
+
+EVENT_TRACE_PROPERTIES* ETW::EmptyTraceProperties()
+{
+	ZeroMemory(&traceProperties, sizeof(traceProperties));
+	traceProperties.properties.Wnode.BufferSize = sizeof(traceProperties);
+	traceProperties.properties.LoggerNameOffset = offsetof(TraceProperties, names);
+	return &traceProperties.properties;
+}
+
+void ETW::StopSessionByName()
+{
+	// Overwrites traceProperties with the stopped session's properties: only call it before a fresh InitTraceProperties, or once done with the session
+	ControlTrace(0, OPTICK_ETW_SESSION_NAME, EmptyTraceProperties(), EVENT_TRACE_CONTROL_STOP);
+}
+
+EVENT_TRACE_PROPERTIES* ETW::InitTraceProperties(Mode::Type mode)
+{
+	EVENT_TRACE_PROPERTIES* properties = EmptyTraceProperties();
+
+#if OPTICK_PC
+	properties->BufferSize = ETW_BUFFER_SIZE;
+	properties->MinimumBuffers = ETW_BUFFER_COUNT;
+	properties->FlushTimer = ETW_FLUSH_TIMER;
+#endif
+
+	if (mode & Mode::SWITCH_CONTEXT)
+	{
+		properties->EnableFlags |= EVENT_TRACE_FLAG_CSWITCH;
+	}
+
+	if (mode & Mode::AUTOSAMPLING)
+	{
+		properties->EnableFlags |= EVENT_TRACE_FLAG_PROFILE;
+	}
+
+	if (mode & Mode::SYS_CALLS)
+	{
+		properties->EnableFlags |= EVENT_TRACE_FLAG_SYSTEMCALL;
+	}
+
+	if (mode & Mode::OTHER_PROCESSES)
+	{
+		properties->EnableFlags |= EVENT_TRACE_FLAG_PROCESS;
+		properties->EnableFlags |= EVENT_TRACE_FLAG_THREAD;
+	}
+
+	properties->LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+	properties->Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+	//
+	// https://msdn.microsoft.com/en-us/library/windows/desktop/aa364160(v=vs.85).aspx
+	// Clock resolution = QPC
+	properties->Wnode.ClientContext = 1;
+
+#if OPTICK_ETW_SYSTEM_LOGGER
+	// Named session receiving kernel events (SystemTraceProvider). Wnode.Guid stays zero: ETW generates the session GUID.
+	properties->LogFileMode |= EVENT_TRACE_SYSTEM_LOGGER_MODE;
+#else
+	properties->Wnode.Guid = SystemTraceControlGuid;
+#endif
+	return properties;
 }
 
 CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList& threads)
@@ -1200,49 +1281,6 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 			}
 		}
 
-				
-		ULONG bufferSize = sizeof(EVENT_TRACE_PROPERTIES) + (ETW_MAXIMUM_SESSION_NAME + MAX_PATH) * sizeof(WCHAR);
-		if (traceProperties == nullptr)
-			traceProperties = (EVENT_TRACE_PROPERTIES*)Memory::Alloc(bufferSize);
-		ZeroMemory(traceProperties, bufferSize);
-		traceProperties->Wnode.BufferSize = bufferSize;
-		traceProperties->LoggerNameOffset = sizeof(EVENT_TRACE_PROPERTIES);
-		traceProperties->EnableFlags = 0;
-
-#if OPTICK_PC
-		traceProperties->BufferSize = ETW_BUFFER_SIZE;
-		traceProperties->MinimumBuffers = ETW_BUFFER_COUNT;
-#endif
-
-		if (mode & Mode::SWITCH_CONTEXT)
-		{
-			traceProperties->EnableFlags |= EVENT_TRACE_FLAG_CSWITCH;
-		}
-
-		if (mode & Mode::AUTOSAMPLING)
-		{
-			traceProperties->EnableFlags |= EVENT_TRACE_FLAG_PROFILE;
-		}
-
-		if (mode & Mode::SYS_CALLS)
-		{
-			traceProperties->EnableFlags |= EVENT_TRACE_FLAG_SYSTEMCALL;
-		}
-
-		if (mode & Mode::OTHER_PROCESSES)
-		{
-			traceProperties->EnableFlags |= EVENT_TRACE_FLAG_PROCESS;
-			traceProperties->EnableFlags |= EVENT_TRACE_FLAG_THREAD;
-		}
-
-		traceProperties->LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
-		traceProperties->Wnode.Flags = WNODE_FLAG_TRACED_GUID;
-		//
-		// https://msdn.microsoft.com/en-us/library/windows/desktop/aa364160(v=vs.85).aspx
-		// Clock resolution = QPC
-		traceProperties->Wnode.ClientContext = 1;
-		traceProperties->Wnode.Guid = SystemTraceControlGuid;
-
 		// ERROR_BAD_LENGTH(24): The Wnode.BufferSize member of Properties specifies an incorrect size. Properties does not have sufficient space allocated to hold a copy of SessionName.
 		// ERROR_ALREADY_EXISTS(183): A session with the same name or GUID is already running.
 		// ERROR_ACCESS_DENIED(5): Only users with administrative privileges, users in the Performance Log Users group, and services running as LocalSystem, LocalService, NetworkService can control event tracing sessions.
@@ -1255,7 +1293,7 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 
 		while (--retryCount >= 0)
 		{
-			status = StartTrace(&traceSessionHandle, KERNEL_LOGGER_NAME, traceProperties);
+			status = StartTrace(&traceSessionHandle, OPTICK_ETW_SESSION_NAME, InitTraceProperties(mode));
 
 			switch (status)
 			{
@@ -1264,7 +1302,8 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 				break;
 
 			case ERROR_ALREADY_EXISTS:
-				ControlTrace(0, KERNEL_LOGGER_NAME, traceProperties, EVENT_TRACE_CONTROL_STOP);
+				// With our own session name this is a leftover Optick session (e.g. a crashed capture): safe to stop
+				StopSessionByName();
 				break;
 
 			case ERROR_ACCESS_DENIED:
@@ -1283,6 +1322,14 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 		{
 			return CaptureStatus::ERR_TRACER_FAILED;
 		}
+
+		// From here on the session is running: failures must stop it, or it outlives the capture
+		auto abortStart = [this]() -> CaptureStatus::Type
+		{
+			StopSessionByName();
+			traceSessionHandle = INVALID_TRACEHANDLE;
+			return CaptureStatus::ERR_TRACER_FAILED;
+		};
 
 		CLASSIC_EVENT_ID callstackSamples[4];
 		int callstackCountSamplesCount = 0;
@@ -1320,7 +1367,7 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 			if (status != ERROR_SUCCESS)
 			{
 				OPTICK_FAILED("TraceSetInformation - failed");
-				return CaptureStatus::ERR_TRACER_FAILED;
+				return abortStart();
 			}
 		}
 
@@ -1336,7 +1383,7 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 		}
 
 		ZeroMemory(&logFile, sizeof(EVENT_TRACE_LOGFILE));
-		logFile.LoggerName = const_cast<PTCHAR>(KERNEL_LOGGER_NAME);
+		logFile.LoggerName = const_cast<PTCHAR>(OPTICK_ETW_SESSION_NAME);
 		logFile.ProcessTraceMode = (PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP);
 		logFile.EventRecordCallback = OnRecordEvent;
 		logFile.BufferCallback = OnBufferRecord;
@@ -1344,11 +1391,19 @@ CaptureStatus::Type ETW::Start(Mode::Type mode, int frequency, const ThreadList&
 		if (openedHandle == INVALID_TRACEHANDLE)
 		{
 			OPTICK_FAILED("OpenTrace - failed");
-			return CaptureStatus::ERR_TRACER_FAILED;
+			return abortStart();
 		}
 
 		DWORD threadID;
 		processThreadHandle = CreateThread(0, 0, RunProcessTraceThreadFunction, this, 0, &threadID);
+		if (processThreadHandle == NULL)
+		{
+			OPTICK_FAILED("CreateThread - failed");
+			CloseTrace(openedHandle);
+			openedHandle = INVALID_TRACEHANDLE;
+			processThreadHandle = INVALID_HANDLE_VALUE;
+			return abortStart();
+		}
 
 		isActive = true;
 	}
@@ -1363,29 +1418,44 @@ bool ETW::Stop()
 		return false;
 	}
 
-	ULONG controlTraceResult = ControlTrace(openedHandle, KERNEL_LOGGER_NAME, traceProperties, EVENT_TRACE_CONTROL_STOP);
+	bool success = false;
 
-	// ERROR_CTX_CLOSE_PENDING(7007L): The call was successful. The ProcessTrace function will stop after it has processed all real-time events in its buffers (it will not receive any new events).
-	// ERROR_BUSY(170L): Prior to Windows Vista, you cannot close the trace until the ProcessTrace function completes.
-	// ERROR_INVALID_HANDLE(6L): One of the following is true: TraceHandle is NULL. TraceHandle is INVALID_HANDLE_VALUE.
-	ULONG closeTraceStatus = CloseTrace(openedHandle);
+	// Stop trace first
+	const ULONG controlTraceResult = ControlTrace(traceSessionHandle, OPTICK_ETW_SESSION_NAME, &traceProperties.properties, EVENT_TRACE_CONTROL_STOP);
+	if (controlTraceResult == ERROR_SUCCESS)
+	{
+		// Wait for ProcessThread to finish first
+		const DWORD waitThreadStatus = WaitForSingleObject(processThreadHandle, 5000);
+		OPTICK_ASSERT(waitThreadStatus != WAIT_FAILED, "Failed to wait on ETW processing thread");
+		success = waitThreadStatus == WAIT_OBJECT_0;
+	}
+	else
+	{
+		// Trace control failed to stop, try our best to kill it
+		StopSessionByName();
+	}
 
-	// Wait for ProcessThread to finish
-	WaitForSingleObject(processThreadHandle, INFINITE);
-	BOOL wasThreadClosed = CloseHandle(processThreadHandle);
+	// Cleanup, whether or not we succeeded
+	const ULONG closeTraceStatus = CloseTrace(openedHandle);
+	OPTICK_ASSERT(closeTraceStatus == ERROR_SUCCESS || (!success && closeTraceStatus == ERROR_CTX_CLOSE_PENDING), "Failed to close ETW trace");
+	const DWORD waitThreadStatus = WaitForSingleObject(processThreadHandle, INFINITE);
+	OPTICK_ASSERT(waitThreadStatus == WAIT_OBJECT_0, "Failed to wait on ETW processing thread");
+	const BOOL wasThreadClosed = CloseHandle(processThreadHandle);
+	OPTICK_ASSERT(wasThreadClosed != FALSE, "Failed to close ETW processing thread");
 
 	isActive = false;
+	traceSessionHandle = INVALID_TRACEHANDLE;
+	openedHandle = INVALID_TRACEHANDLE;
+	processThreadHandle = INVALID_HANDLE_VALUE;
 
 	runtime.activeThreadsIDs.clear();
 
-	return wasThreadClosed && (closeTraceStatus == ERROR_SUCCESS) && (controlTraceResult == ERROR_SUCCESS);
+	return success;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 ETW::~ETW()
 {
 	Stop();
-	Memory::Free(traceProperties);
-	traceProperties = nullptr;
 	g_ETW = nullptr;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
