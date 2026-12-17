@@ -149,7 +149,7 @@
                             <Expander Header="Synchronization" IsExpanded="True" FontWeight="Bold" MahApps:ButtonHelper.PreserveTextCase="True">
                                 <DataGrid ItemsSource="{Binding}"  CanUserAddRows="False" GridLinesVisibility="None" IsReadOnly="True" BorderThickness="0" AutoGenerateColumns="False" FontWeight="Normal" ClipboardCopyMode="ExcludeHeader">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" />
+                                        <DataGridTextColumn Header="Reason" Binding="{Binding Reason.Name}" />
                                         <DataGridTextColumn Header="Time(ms)" Binding="{Binding Duration, StringFormat={}{0:0.###}ms}" />
                                         <DataGridTextColumn Header="Time(%)" Binding="{Binding Percent, StringFormat={}{0:0.#}%}" />
                                         <DataGridTextColumn Header="Count" Binding="{Binding Count}" />

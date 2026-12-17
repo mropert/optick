@@ -47,28 +47,6 @@ namespace Profiler.Controls
 		}
 
 
-		bool IsUserInitiatedSync(SyncReason reason)
-		{
-			if (reason <= SyncReason.Win_Count)
-			{
-				return reason <= SyncReason.Win_UserRequest;
-			}
-
-			if (reason <= SyncReason.Pthread_Count)
-			{
-				// VS TODO: Find out proper user\kernel pre-emption mapping
-				return true; // (reason == SyncReason.Pthread_InterruptibleSleep) || (reason == SyncReason.Pthread_UninterruptibleSleep);
-			}
-
-            if (reason <= SyncReason.SWT_COUNT)
-            {
-                if (reason == SyncReason.SWT_PREEMPT || reason == SyncReason.SWT_OWEPREEMPT || reason == SyncReason.SWT_NEEDRESCHED)
-                    return false;
-            }
-
-			return true;
-		}
-
 		static Color CallstackColor = Colors.Red;
 		static Color SystemCallstackColor = Colors.Yellow;
 
@@ -160,7 +138,7 @@ namespace Profiler.Controls
 
 			if (EventData.Sync != null && EventData.Sync != null)
 			{
-				SyncReason stallReason = SyncReason.SyncReasonCount;
+				SyncReason stallReason = SyncReason.None;
 				long stallFrom = 0;
 				int frameSyncIndex = 0;
 
@@ -199,7 +177,7 @@ namespace Profiler.Controls
 						if (syncWidth > 0)
 						{
 							// draw sleep
-							Color waitColor = IsUserInitiatedSync(stallReason) ? SynchronizationColorUser : SynchronizationColor;
+							Color waitColor = stallReason.IsUserInitiated ? SynchronizationColorUser : SynchronizationColor;
 							syncBuilder.AddRect(new Rect(syncInterval.Left, 0, syncWidth, SyncLineHeight / Height), waitColor);
 						}
 					}
@@ -478,7 +456,7 @@ namespace Profiler.Controls
 
 					if (!insideWaitInterval)
 					{
-						interval.Reason = SyncReason.SyncReasonActive;
+						interval.Reason = SyncReason.Active;
 						interval.Start = EventData.Sync[index].Start;
 						interval.Finish = EventData.Sync[index].Finish;
 						interval.core = (byte)EventData.Sync[index].Core;
@@ -495,12 +473,22 @@ namespace Profiler.Controls
 
 				if (from >= 0 && to >= from)
 				{
-					IntPair[] waitInfo = new IntPair[(int)SyncReason.SyncReasonCount];
+					// Grouped by reason name: one slot per distinct reason
+					Dictionary<string, int> slots = new Dictionary<string, int>();
+					List<IntPair> waitInfo = new List<IntPair>();
+					List<SyncReason> waitReasons = new List<SyncReason>();
 
 					for (int index = from; index <= to; ++index)
 					{
 						SyncReason reason = frame.Synchronization[index].Reason;
-						int reasonIndex = (int)reason;
+						int reasonIndex;
+						if (!slots.TryGetValue(reason.ToString(), out reasonIndex))
+						{
+							reasonIndex = waitInfo.Count;
+							slots.Add(reason.ToString(), reasonIndex);
+							waitInfo.Add(new IntPair());
+							waitReasons.Add(reason);
+						}
 
 						long idleStart = frame.Synchronization[index].Finish;
 						long idleFinish = (index + 1 < frame.Synchronization.Count) ? frame.Synchronization[index + 1].Start : frame.Finish;
@@ -513,17 +501,19 @@ namespace Profiler.Controls
 						long idleStartClamped = Math.Max(idleStart, node.Entry.Start);
 						long idleFinishClamped = Math.Min(idleFinish, node.Entry.Finish);
 						long durationInTicks = idleFinishClamped - idleStartClamped;
-						waitInfo[reasonIndex].duration += durationInTicks;
-						waitInfo[reasonIndex].count++;
+						IntPair info = waitInfo[reasonIndex];
+						info.duration += durationInTicks;
+						info.count++;
+						waitInfo[reasonIndex] = info;
 					}
 
 					NodeWaitIntervalList intervals = new NodeWaitIntervalList();
 
-					for (int i = 0; i < waitInfo.Length; i++)
+					for (int i = 0; i < waitInfo.Count; i++)
 					{
 						if (waitInfo[i].count > 0)
 						{
-							NodeWaitInterval interval = new NodeWaitInterval() { Start = 0, Finish = waitInfo[i].duration, Reason = (SyncReason)i, NodeInterval = node.Entry, Count = waitInfo[i].count };
+							NodeWaitInterval interval = new NodeWaitInterval() { Start = 0, Finish = waitInfo[i].duration, Reason = waitReasons[i], NodeInterval = node.Entry, Count = waitInfo[i].count };
 							intervals.Add(interval);
 						}
 					}

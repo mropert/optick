@@ -5,99 +5,7 @@ using System.IO;
 
 namespace Profiler.Data
 {
-	public enum SyncReason
-	{
-		//===> Windows and XBox
-		Win_Executive = 0,
-		Win_FreePage,
-		Win_PageIn,
-		Win_PoolAllocation,
-		Win_DelayExecution,
-		Win_Suspended,
-		Win_UserRequest,
-		Win_WrExecutive,
-		Win_WrFreePage,
-		Win_WrPageIn,
-		Win_WrPoolAllocation,
-		Win_WrDelayExecution,
-		Win_WrSuspended,
-		Win_WrUserRequest,
-		Win_WrEventPair,
-		Win_WrQueue,
-		Win_WrLpcReceive,
-		Win_WrLpcReply,
-		Win_WrVirtualMemory,
-		Win_WrPageOut,
-		Win_WrRendezvous,
-		Win_WrKeyedEvent,
-		Win_WrTerminated,
-		Win_WrProcessInSwap,
-		Win_WrCpuRateControl,
-		Win_WrCalloutStack,
-		Win_WrKernel,
-		Win_WrResource,
-		Win_WrPushLock,
-		Win_WrMutex,
-		Win_WrQuantumEnd,
-		Win_WrDispatchInt,
-		Win_WrPreempted,
-		Win_WrYieldExecution,
-		Win_WrFastMutex,
-		Win_WrGuardedMutex,
-		Win_WrRundown,
-		Win_Count,
-
-		//===> Pthread
-		Pthread_Unknown,
-		//D	Uninterruptible sleep(usually IO)
-		Pthread_UninterruptibleSleep,
-		//R	Running or runnable(on run queue)
-		Pthread_Running,
-		//S	Interruptible sleep(waiting for an event to complete)
-		Pthread_InterruptibleSleep,
-		//T	Stopped, either by a job control signal or because it is being traced.
-		Pthread_Stopped,
-		//X	dead(should never be seen)
-		Pthread_Dead,
-		//Z	Defunct(“zombie”) process, terminated but not reaped by its parent.
-		Pthread_Zombie,
-        Pthread_Count,
-
-        //===> FreeBSD
-        // Unspecified switch
-        SWT_NONE,
-        // Switching due to preemption
-        SWT_PREEMPT,
-        // Switching due to opepreempt
-        SWT_OWEPREEMPT,
-        // Turnstile contention
-        SWT_TURNSTILE,
-        // Sleepq wait
-        SWT_SLEEPQ,
-        //Sleepq timeout wait
-        SWT_SLEEPQTIMO,
-        // Yield call
-        SWT_RELINQUISH,
-        // NEEDRESCHED was set
-        SWT_NEEDRESCHED,
-        // Switching from the idle thread
-        SWT_IDLE,
-        // Waiting for interrupts
-        SWT_IWAIT,
-        // Thread suspended
-        SWT_SUSPEND,
-        // Remote processor preempted
-        SWT_REMOTEPREEMPT,
-        // Remote processor preempted idle
-        SWT_REMOTEWAKEIDLE,
-        // Number of switch types
-        SWT_COUNT,
-
-
-        SyncReasonActive,
-		SyncReasonCount,
-	}
-
+	// Wait reasons are decoded per platform: see SyncReason.cs
 
 	public enum CallStackReason : uint
 	{
@@ -111,14 +19,15 @@ namespace Profiler.Data
 		public UInt64 OldThreadID;
 		public UInt64 NewThreadID;
 		public byte CPUID;
-		public SyncReason Reason;
+		// Wire value: its meaning depends on the capture's platform, decode with SyncReasonDecoder
+		public byte RawReason;
 		public SyncEvent(BinaryReader reader)
 		{
 			Timestamp = new Tick() { Start = Durable.ReadTime(reader) };
 			OldThreadID = reader.ReadUInt64();
 			NewThreadID = reader.ReadUInt64();
 			CPUID = reader.ReadByte();
-			Reason = (SyncReason)reader.ReadByte();
+			RawReason = reader.ReadByte();
 		}
 		public int CompareTo(SyncEvent other)
 		{
@@ -145,7 +54,7 @@ namespace Profiler.Data
 		{
 			get
 			{
-				if (Reason < SyncReason.SyncReasonCount)
+				if (!Reason.IsActive)
 				{
 					return Reason.ToString() + String.Format("\nNew thread \"{0}\", 0x{1:X}", (newThreadDesc == null) ? "Unknown" : newThreadDesc.FullName, newThreadId);
 				}
@@ -193,12 +102,17 @@ namespace Profiler.Data
 		public FrameGroup Group { get; set; }
 		public Dictionary<UInt64, Synchronization> SyncMap { get; set; }
 		public List<SyncEvent> Events { get; set; }
+		public SyncPlatform Platform { get; set; }
+		public uint Version { get; set; }
 
 		public void Load(List<SyncEvent> events)
 		{
 			Events = events;
 
 			SyncMap = new Dictionary<UInt64, Synchronization>();
+
+			// A capture has a single platform, so every raw value decodes the same way: decode each one once
+			SyncReason?[] decoded = new SyncReason?[256];
 
 			for (int i = 0; i < events.Count; ++i)
 			{
@@ -216,7 +130,13 @@ namespace Profiler.Data
 					if (oldSync.Count > 0)
 					{
 						SyncInterval interval = oldSync[oldSync.Count - 1];
-						interval.Reason = scEvent.Reason;
+						SyncReason? reason = decoded[scEvent.RawReason];
+						if (!reason.HasValue)
+						{
+							reason = SyncReasonDecoder.Decode(Platform, scEvent.RawReason, Version);
+							decoded[scEvent.RawReason] = reason;
+						}
+						interval.Reason = reason.Value;
 						interval.Finish = scEvent.Timestamp.Start;
 						interval.NewThreadId = scEvent.NewThreadID;
 					}
@@ -264,14 +184,20 @@ namespace Profiler.Data
 
 		}
 
-		public SynchronizationMap(List<SyncEvent> events)
+		public SynchronizationMap(List<SyncEvent> events, SyncPlatform platform = SyncPlatform.Windows)
 		{
+			Platform = platform;
+			Version = NetworkProtocol.NETWORK_PROTOCOL_VERSION;
 			Load(events);
 		}
 
 		public SynchronizationMap(DataResponse response, FrameGroup group)
 		{
 			Response = response;
+			Group = group;
+			// The summary pack is sent before the board, so it is already attached to the group here
+			Platform = SyncReasonDecoder.PlatformFromSummary(group != null ? group.Summary : null);
+			Version = response.Version;
 
 			int count = response.Reader.ReadInt32();
 			List<SyncEvent> events = new List<SyncEvent>(count);

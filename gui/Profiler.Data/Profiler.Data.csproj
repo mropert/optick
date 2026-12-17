@@ -66,6 +66,7 @@
     <Compile Include="SamplingFrame.cs" />
     <Compile Include="Summary.cs" />
     <Compile Include="Synchronization.cs" />
+    <Compile Include="SyncReason.cs" />
     <Compile Include="SysCall.cs" />
     <Compile Include="Tag.cs" />
     <Compile Include="TraceGroup.cs" />
