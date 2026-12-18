@@ -1225,6 +1225,8 @@ EVENT_TRACE_PROPERTIES* ETW::InitTraceProperties(Mode::Type mode)
 	properties->BufferSize = ETW_BUFFER_SIZE;
 	properties->MinimumBuffers = ETW_BUFFER_COUNT;
 	properties->FlushTimer = ETW_FLUSH_TIMER;
+	// We don't read sysconfig, and it adds measurable time when stopping traces
+	properties->EnableFlags |= EVENT_TRACE_FLAG_NO_SYSCONFIG;
 #endif
 
 	if (mode & Mode::SWITCH_CONTEXT)
