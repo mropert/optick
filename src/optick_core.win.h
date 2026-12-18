@@ -1528,14 +1528,14 @@ typedef unordered_map<uint64, Symbol> SymbolCache;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 class WinSymbolEngine : public SymbolEngine
 {
-	HANDLE hProcess;
+	// Private DbgHelp session key: a duplicate of the current process handle, so its value differs from
+	// GetCurrentProcess() and we never clash with another DbgHelp user in the process.
+	HANDLE hProcess = nullptr;
 
-	bool isInitialized;
+	bool isInitialized = false;
+	bool initAttempted = false;
 
-	bool needRestorePreviousSettings;
-	uint32 previousOptions;
-	static const size_t MAX_SEARCH_PATH_LENGTH = 2048;
-	char previousSearchPath[MAX_SEARCH_PATH_LENGTH];
+	uint32 previousOptions = 0;
 
 	SymbolCache cache;
 	vector<Module> modules;
@@ -1543,7 +1543,7 @@ class WinSymbolEngine : public SymbolEngine
 	void InitSystemModules();
 	void InitApplicationModules();
 public:
-	WinSymbolEngine();
+	WinSymbolEngine() = default;
 	~WinSymbolEngine();
 
 	void Init();
@@ -1553,10 +1553,6 @@ public:
 	virtual const Symbol * GetSymbol(uint64 dwAddress) override;
 	virtual const vector<Module>& GetModules() override;
 };
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-WinSymbolEngine::WinSymbolEngine() : hProcess(GetCurrentProcess()), isInitialized(false), needRestorePreviousSettings(false), previousOptions(0)
-{
-}
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 WinSymbolEngine::~WinSymbolEngine()
 {
@@ -1630,27 +1626,29 @@ const vector<Module>& WinSymbolEngine::GetModules()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void WinSymbolEngine::Init()
 {
-	if (!isInitialized)
+	if (!initAttempted)
 	{
+		initAttempted = true;
 #if USE_DBG_HELP
+		HANDLE currentProcess = GetCurrentProcess();
+		if (!DuplicateHandle(currentProcess, currentProcess, currentProcess, &hProcess, 0, FALSE, DUPLICATE_SAME_ACCESS))
+		{
+			hProcess = nullptr;
+			return;
+		}
+
 		previousOptions = SymGetOptions();
+		SymSetOptions(previousOptions | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME | SYMOPT_INCLUDE_32BIT_MODULES | SYMOPT_LOAD_ANYTHING);
 
-		memset(previousSearchPath, 0, MAX_SEARCH_PATH_LENGTH);
-		SymGetSearchPath(hProcess, previousSearchPath, MAX_SEARCH_PATH_LENGTH);
-
-		SymSetOptions(SymGetOptions() | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME | SYMOPT_INCLUDE_32BIT_MODULES | SYMOPT_LOAD_ANYTHING);
-		if (!SymInitialize(hProcess, NULL, TRUE))
+		// Don't invade the process: we load every module explicitly below, and it keeps init cheap.
+		if (!SymInitialize(hProcess, NULL, FALSE))
 		{
-			needRestorePreviousSettings = true;
-			SymCleanup(hProcess);
-
-			if (SymInitialize(hProcess, NULL, TRUE))
-				isInitialized = true;
+			SymSetOptions(previousOptions);
+			CloseHandle(hProcess);
+			hProcess = nullptr;
+			return;
 		}
-		else
-		{
-			isInitialized = true;
-		}
+		isInitialized = true;
 
 		const vector<Module>& loadedModules = GetModules();
 		for (size_t i = 0; i < loadedModules.size(); ++i)
@@ -1754,15 +1752,23 @@ void WinSymbolEngine::InitSystemModules()
 void WinSymbolEngine::InitApplicationModules()
 {
 	HANDLE processHandle = GetCurrentProcess();
-	HMODULE hModules[256];
-	DWORD modulesSize = 0;
-	EnumProcessModulesEx(processHandle, hModules, sizeof(hModules), &modulesSize, 0);
 
-	int moduleCount = modulesSize / sizeof(HMODULE);
+	// Query the needed size first: a fixed buffer would silently drop modules (and their symbols) past its capacity.
+	// Retry in case modules get loaded between the two calls.
+	vector<HMODULE> hModules;
+	DWORD modulesSize = 0;
+	do
+	{
+		hModules.resize(modulesSize / sizeof(HMODULE) + 16);
+		if (!EnumProcessModulesEx(processHandle, hModules.data(), (DWORD)(hModules.size() * sizeof(HMODULE)), &modulesSize, 0))
+			return;
+	} while (modulesSize > hModules.size() * sizeof(HMODULE));
+
+	size_t moduleCount = modulesSize / sizeof(HMODULE);
 
 	modules.reserve(modules.size() + moduleCount);
 
-	for (int i = 0; i < moduleCount; ++i)
+	for (size_t i = 0; i < moduleCount; ++i)
 	{
 		MODULEINFO info = { 0 };
 		if (GetModuleInformation(processHandle, hModules[i], &info, sizeof(MODULEINFO)))
@@ -1780,21 +1786,16 @@ void WinSymbolEngine::Close()
 	if (isInitialized)
 	{
 #if USE_DBG_HELP
+		// Only our private session is torn down: other DbgHelp users in the process keep theirs.
 		SymCleanup(hProcess);
-		if (needRestorePreviousSettings)
-		{
-			HANDLE currentProcess = GetCurrentProcess();
-
-			SymSetOptions(previousOptions);
-			SymSetSearchPath(currentProcess, previousSearchPath);
-			SymInitialize(currentProcess, NULL, TRUE);
-
-			needRestorePreviousSettings = false;
-		}
+		SymSetOptions(previousOptions);
+		CloseHandle(hProcess);
+		hProcess = nullptr;
 #endif
 		modules.clear();
 		isInitialized = false;
 	}
+	initAttempted = false;
 }
 //////////////////////////////////////////////////////////////////////////
 SymbolEngine* Platform::CreateSymbolEngine()
