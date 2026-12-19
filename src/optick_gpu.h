@@ -42,6 +42,7 @@ namespace Optick
 		static const int MAX_FRAME_EVENTS = 1024;
 		static const int NUM_FRAMES_DELAY = 4;
 		static const int MAX_QUERIES_COUNT = (2 * MAX_FRAME_EVENTS) * NUM_FRAMES_DELAY;
+		static const int CLOCK_QUERY_SLOT = MAX_QUERIES_COUNT;
 	protected:
 
 		enum State

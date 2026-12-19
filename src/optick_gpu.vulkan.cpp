@@ -130,7 +130,7 @@ namespace Optick
 		queryPoolCreateInfo.pNext = 0;
 		queryPoolCreateInfo.flags = 0;
 		queryPoolCreateInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-		queryPoolCreateInfo.queryCount = MAX_QUERIES_COUNT + 1;
+		queryPoolCreateInfo.queryCount = MAX_QUERIES_COUNT + 1;	// spare slot is used to clock sync
 
 		VkCommandPoolCreateInfo commandPoolCreateInfo;
 		commandPoolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -154,6 +154,7 @@ namespace Optick
 			nodePayload->physicalDevice = physicalDevices[i];
 			nodePayload->queue = cmdQueues[i];
 			
+			// The query pool is created here, and reset on capture start in GetClockSynchronization() 
 			r = (VkResult)(*vulkanFunctions.vkCreateQueryPool)(devices[i], &queryPoolCreateInfo, 0, &nodePayload->queryPool);
 			OPTICK_ASSERT(r == VK_SUCCESS, "Failed");
 			(void)r;
@@ -180,34 +181,10 @@ namespace Optick
 				VkFenceCreateInfo fenceCreateInfo;
 				fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 				fenceCreateInfo.pNext = 0;
-				fenceCreateInfo.flags = j == 0 ? 0 : VK_FENCE_CREATE_SIGNALED_BIT;
+				fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 				r = (VkResult)(*vulkanFunctions.vkCreateFence)(nodePayload->device, &fenceCreateInfo, 0, &frame.fence);
 				OPTICK_ASSERT(r == VK_SUCCESS, "Failed");
 				(void)r;
-				if (j == 0)
-				{
-					VkCommandBufferBeginInfo commandBufferBeginInfo;
-					commandBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-					commandBufferBeginInfo.pNext = 0;
-					commandBufferBeginInfo.pInheritanceInfo = 0;
-					commandBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-					(*vulkanFunctions.vkBeginCommandBuffer)(frame.commandBuffer, &commandBufferBeginInfo);
-					(*vulkanFunctions.vkCmdResetQueryPool)(frame.commandBuffer, nodePayload->queryPool, 0, MAX_QUERIES_COUNT);
-					(*vulkanFunctions.vkEndCommandBuffer)(frame.commandBuffer);
-
-					VkSubmitInfo submitInfo = {};
-					submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-					submitInfo.pNext = nullptr;
-					submitInfo.waitSemaphoreCount = 0;
-					submitInfo.pWaitSemaphores = nullptr;
-					submitInfo.commandBufferCount = 1;
-					submitInfo.pCommandBuffers = &frame.commandBuffer;
-					submitInfo.signalSemaphoreCount = 0;
-					submitInfo.pSignalSemaphores = nullptr;
-					(*vulkanFunctions.vkQueueSubmit)(nodePayload->queue, 1, &submitInfo, frame.fence);
-					(*vulkanFunctions.vkWaitForFences)(nodePayload->device, 1, &frame.fence, 1, (uint64_t)-1);
-					(*vulkanFunctions.vkResetCommandBuffer)(frame.commandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT);
-				}
 			}
 		}
 	}
@@ -275,7 +252,10 @@ namespace Optick
 			VkDevice device = payload.device;
 			VkQueue queue = payload.queue;
 
-			(*vulkanFunctions.vkWaitForFences)(device, 1, &fence, 1, (uint64_t)-1);
+			// We write timestamps to frame N and read results from frame N+1
+			// N+1 is very likely to be done anyway (or in its initial signaled state), but for correctness we should wait on both
+			VkFence fences[] = { fence, payload.frames[nextFrameIndex].fence };
+			(*vulkanFunctions.vkWaitForFences)(device, 2, fences, VK_TRUE, (uint64_t)-1);
 
 			VkCommandBufferBeginInfo commandBufferBeginInfo;
 			commandBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -284,6 +264,23 @@ namespace Optick
 			commandBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 			OPTICK_VK_CHECK((VkResult)(*vulkanFunctions.vkBeginCommandBuffer)(commandBuffer, &commandBufferBeginInfo));
 			(*vulkanFunctions.vkResetFences)(device, 1, &fence);
+
+			// Try resolving timestamps that currently occupy the upcoming frame's slot, then reset them
+			if (nextFrame.queryIndexStart != (uint32_t)-1)
+			{
+				uint32_t startIndex = nextFrame.queryIndexStart % MAX_QUERIES_COUNT;
+				uint32_t finishIndex = (startIndex + nextFrame.queryIndexCount) % MAX_QUERIES_COUNT;
+
+				if (startIndex < finishIndex)
+				{
+					ResolveTimestamps(commandBuffer, startIndex, finishIndex - startIndex);
+				}
+				else if (startIndex > finishIndex)
+				{
+					ResolveTimestamps(commandBuffer, startIndex, MAX_QUERIES_COUNT - startIndex);
+					ResolveTimestamps(commandBuffer, 0, finishIndex);
+				}
+			}
 
 			if (EventData* frameEvent = currentFrame.frameEvent)
 				QueryTimestamp(commandBuffer, &frameEvent->finish);
@@ -314,24 +311,6 @@ namespace Optick
 				currentFrame.queryIndexCount = queryEnd - queryBegin;
 			}
 
-			// Preparing Next Frame
-			// Try resolve timestamps for the current frame
-			if (nextFrame.queryIndexStart != (uint32_t)-1)
-			{
-				uint32_t startIndex = nextFrame.queryIndexStart % MAX_QUERIES_COUNT;
-				uint32_t finishIndex = (startIndex + nextFrame.queryIndexCount) % MAX_QUERIES_COUNT;
-
-				if (startIndex < finishIndex)
-				{
-					ResolveTimestamps(commandBuffer, startIndex, finishIndex - startIndex);
-				}
-				else if (startIndex > finishIndex)
-				{
-					ResolveTimestamps(commandBuffer, startIndex, MAX_QUERIES_COUNT - startIndex);
-					ResolveTimestamps(commandBuffer, 0, finishIndex);
-				}
-			}
-
 			nextFrame.queryIndexStart = queryEnd;
 			nextFrame.queryIndexCount = 0;
 		}
@@ -359,8 +338,9 @@ namespace Optick
 		(*vulkanFunctions.vkResetFences)(Device, 1, &Fence);
 		(*vulkanFunctions.vkResetCommandBuffer)(CB, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT);
 		(*vulkanFunctions.vkBeginCommandBuffer)(CB, &commandBufferBeginInfo);
-		(*vulkanFunctions.vkCmdResetQueryPool)(CB, nodePayloads[nodeIndex]->queryPool, 0, 1);
-		(*vulkanFunctions.vkCmdWriteTimestamp)(CB, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT, nodePayloads[nodeIndex]->queryPool, 0);
+		// This doubles as our "once per capture init function", so we reset all queries here
+		(*vulkanFunctions.vkCmdResetQueryPool)(CB, nodePayloads[nodeIndex]->queryPool, 0, MAX_QUERIES_COUNT + 1);
+		(*vulkanFunctions.vkCmdWriteTimestamp)(CB, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT, nodePayloads[nodeIndex]->queryPool, CLOCK_QUERY_SLOT);
 		(*vulkanFunctions.vkEndCommandBuffer)(CB);
 
 		VkSubmitInfo submitInfo = {};
@@ -376,7 +356,7 @@ namespace Optick
 		(*vulkanFunctions.vkWaitForFences)(Device, 1, &Fence, 1, (uint64_t)-1);
 
 		clock.timestampGPU = 0;
-		(*vulkanFunctions.vkGetQueryPoolResults)(Device, nodePayloads[nodeIndex]->queryPool, 0, 1, 8, &clock.timestampGPU, 8, VK_QUERY_RESULT_64_BIT);
+		(*vulkanFunctions.vkGetQueryPoolResults)(Device, nodePayloads[nodeIndex]->queryPool, CLOCK_QUERY_SLOT, 1, 8, &clock.timestampGPU, 8, VK_QUERY_RESULT_64_BIT);
 		clock.timestampCPU = GetHighPrecisionTime();
 		clock.frequencyCPU = GetHighPrecisionFrequency();
 

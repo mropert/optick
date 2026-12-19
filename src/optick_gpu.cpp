@@ -105,6 +105,9 @@ namespace Optick
 		{
 			Node& node = *nodes[nodeIndex];
 			node.Reset();
+			// Frames are assigned a start index when the previous one flips
+			// But the first one has no predecessor by definition, so we need to assign it here
+			node.queryGpuframes[frameNumber % NUM_FRAMES_DELAY].queryIndexStart = 0;
 			node.clock = GetClockSynchronization(nodeIndex);
 		}
 	}
