@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Instrumentation library (OptickCore) and the console sample, on every supported OS.
+  # Instrumentation library (OptickCore) and the samples, on every supported OS.
   core:
     name: Core (${{ matrix.name }}, ${{ matrix.config }})
     runs-on: ${{ matrix.os }}
@@ -54,7 +54,7 @@ jobs:
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-          -DOPTICK_BUILD_CONSOLE_SAMPLE=ON
+          -DOPTICK_BUILD_SAMPLES=ON
           ${{ matrix.cmake_args }}
 
       - name: Build

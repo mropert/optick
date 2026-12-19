@@ -21,10 +21,14 @@ DXSample::DXSample(UINT width, UINT height, std::wstring name) :
 	m_useWarpDevice(false),
 	m_prefferedAdapter(DefaultAdapter)
 {
+#if defined(SAMPLE_ASSETS_DIR)
+	m_assetsPath = SAMPLE_ASSETS_DIR;
+#else
 	WCHAR assetsPath[512];
 	GetAssetsPath(assetsPath, _countof(assetsPath));
 	m_assetsPath = assetsPath;
 	m_assetsPath += L"..\\..\\..\\..\\Samples\\WindowsD3D12\\";
+#endif
 
 	m_aspectRatio = static_cast<float>(width) / static_cast<float>(height);
 }

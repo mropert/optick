@@ -40,7 +40,7 @@ endif()
 option(OPTICK_USE_VULKAN "Built-in support for Vulkan" OFF)
 option(OPTICK_USE_D3D12 "Built-in support for DirectX 12" OFF)
 option(OPTICK_BUILD_GUI_APP "Build Optick gui viewer app" OFF)
-option(OPTICK_BUILD_CONSOLE_SAMPLE "Build Optick console sample app" ${standalone})
+option(OPTICK_BUILD_SAMPLES "Build Optick sample apps" ${standalone})
 
 # OptickCore
 add_library(OptickCore SHARED ${OPTICK_SRC})
@@ -79,11 +79,6 @@ if(MSVC)
 	target_link_options(OptickCore PRIVATE "/DEBUG")
 endif()
 
-set(EXTRA_LIBS ${EXTRA_LIBS} OptickCore)
-if(NOT MSVC)
-	set(EXTRA_LIBS ${EXTRA_LIBS} pthread)
-endif()
-
 
 # Gui App
 if(MSVC AND OPTICK_BUILD_GUI_APP)
@@ -91,14 +86,9 @@ if(MSVC AND OPTICK_BUILD_GUI_APP)
 endif()
 
 
-# Console App
-if(OPTICK_BUILD_CONSOLE_SAMPLE)
-	file(GLOB TEST_ENGINE_SRC "samples/Common/TestEngine/*.*")
-	source_group("TestEngine" FILES ${TEST_ENGINE_SRC})
-	add_executable(ConsoleApp "samples/ConsoleApp/main.cpp" ${TEST_ENGINE_SRC})
-	target_include_directories(ConsoleApp PRIVATE "samples/Common/TestEngine")
-	target_link_libraries(ConsoleApp ${EXTRA_LIBS})
-	set_target_properties(ConsoleApp PROPERTIES FOLDER Samples)
+# Samples
+if(OPTICK_BUILD_SAMPLES)
+	add_subdirectory(samples)
 endif()
 
 

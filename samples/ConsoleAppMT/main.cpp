@@ -45,11 +45,16 @@ class MiniScheduler
 		}
 
 		Context() : worker(std::thread(&Context::Update, this)) {}
-		~Context() 
+		~Context() { Stop(); }
+
+		void Stop()
 		{
 			if (worker.joinable())
 			{
-				destroying = true;
+				{
+					std::lock_guard<std::mutex> lock(queueMutex);
+					destroying = true;
+				}
 				condition.notify_one();
 				worker.join();
 			}
@@ -69,6 +74,12 @@ public:
 	{
 		int index = rand() % threads.size();
 		threads[index].Add(function);
+	}
+
+	void Stop()
+	{
+		for (Context& context : threads)
+			context.Stop();
 	}
 };
 
@@ -109,6 +120,9 @@ int main()
 
 	// Waiting for any key
 	int res = getchar();
+
+	// Workers must not use Optick after it has been shut down
+	scheduler.Stop();
 
 	OPTICK_SHUTDOWN();
 
