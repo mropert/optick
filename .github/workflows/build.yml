@@ -22,7 +22,10 @@ jobs:
         include:
           - name: Windows MSVC
             os: windows-latest
-            cmake_args: -DOPTICK_USE_D3D12=ON -DOPTICK_USE_VULKAN=OFF
+            cmake_args: >-
+              -DOPTICK_USE_D3D12=ON -DOPTICK_USE_VULKAN=ON
+              -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+              -DVCPKG_MANIFEST_FEATURES=vulkan
           - name: Linux GCC
             os: ubuntu-latest
             cc: gcc
