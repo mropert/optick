@@ -101,11 +101,7 @@ void UpdateFrame()
 	scheduler.Add(UpdateFrame);
 }
 
-#if OPTICK_MSVC
-int wmain()
-#else
 int main()
-#endif
 {
 	// Registering current thread
 	OPTICK_THREAD("MainThread");

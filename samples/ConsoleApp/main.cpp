@@ -33,11 +33,7 @@ void TestAutomation(Test::Engine& engine)
 	OPTICK_SAVE_CAPTURE("ConsoleApp");
 }
 
-#if OPTICK_MSVC
-int wmain()
-#else
 int main()
-#endif
 {
 	cout << "Starting profiler test." << endl;
 
