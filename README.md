@@ -1,10 +1,12 @@
-# Optick: C++ Profiler For Games
+# Optick Relaunched: C++ Profiler for Games (and more)
 ![GitHub](https://img.shields.io/github/license/mropert/optick.svg) ![GitHub release](https://img.shields.io/github/release/mropert/optick.svg) <br/>
 ![](docs/images/Optick.png)
-Optick is a super-lightweight C++ profiler for Games.<br/>
+Optick Relaunched is a super-lightweight C++ profiler for Games and other realtime applications.<br/>
 It provides access for all the necessary tools required for efficient performance analysis and optimization:<br/>
 instrumentation, switch-contexts, sampling, GPU counters.<br/>
-> Looking for 'Brofiler'? It has been renamed to 'Optick', so you are in the right place.
+> While the original Optick was discontinued by its maintainer in 2022, this fork keeps it updated with bugfixes,
+improvements and new features!
+
 ## Build Status
 [![Build](https://github.com/mropert/optick/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/mropert/optick/actions/workflows/build.yml)
 
@@ -12,18 +14,23 @@ instrumentation, switch-contexts, sampling, GPU counters.<br/>
 | ------------ | --- |
 | Windows (x64: MSVC), Linux (x64: GCC, Clang), macOS (arm64: Apple Clang) | Windows (x64) |
 
-| Features | Windows | Linux | MacOS | XBox | PS4 | UE4 |
-| -------- | ------- | ----- | ----- | ---- | --- | --- |
-| Instrumentation | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :grey_question: | :heavy_check_mark: |
-| Switch Contexts | :heavy_check_mark: ETW | :heavy_check_mark: FTrace | :heavy_check_mark: DTrace | :heavy_check_mark: | :grey_question: | :heavy_check_mark: Win |
-| Sampling | :heavy_check_mark: ETW | | | :grey_question: | :grey_question: | :heavy_check_mark: Win |
-| GPU | :heavy_check_mark: D3D12, Vulkan | :heavy_check_mark: Vulkan | :heavy_check_mark: Vulkan | | | :hourglass_flowing_sand: |
+| Features | Windows | Linux | MacOS |
+| -------- | ------- | ----- | ----- |
+| Instrumentation | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: |
+| Switch Contexts | :heavy_check_mark: ETW | :heavy_check_mark: FTrace | :heavy_check_mark: DTrace |
+| Sampling | :heavy_check_mark: ETW | | |
+| GPU | :heavy_check_mark: D3D12, Vulkan | :heavy_check_mark: Vulkan | :heavy_check_mark: Vulkan |
 
-:heavy_check_mark: - works out of the box, :hourglass_flowing_sand: - in progress, :grey_question: - coming soon for the certified developers
-
-## List of Games and Studios using Optick(Brofiler)
-![Allods Team](https://optick.dev/images/studios/AllodsTeam_thumb2.png "Allods Team") ![4A Games](https://optick.dev/images/studios/4A_Games_thumb2.png "4A Gaemes") ![CryEngine](https://optick.dev/images/studios/CryEngine_thumb.png "CryEngine") ![Larian Studios](https://optick.dev/images/studios/Larian_png.png "Larian Studios")
-![Skyforge](https://optick.dev/images/studios/Skyforge_thumb.jpg "Skyforge") ![Metro Exodus](https://optick.dev/images/studios/Metro_thumb.jpg "Metro Exodus")  ![Warface](https://optick.dev/images/studios/Warface_thumb.jpg "Metro Exodus") ![Armored Warfare](https://optick.dev/images/studios/ArmoredWarfare_thumb.jpg "Metro Exodus")
+## List of Games and Studios who have used Optick
+* 4A Games
+* Allods Team
+* Crytech
+* Larian Studios
+* Paradox Development Studio
+* Armored Warfare
+* Metro Exodus
+* Skyforge
+* Warface
 
 ## Video Tutorial
 [![Optick Video Tutorial](https://github.com/bombomby/brofiler/blob/gh-pages/images/VideoThumbnail.jpg)](https://www.youtube.com/watch?v=p57TV5342fo)
@@ -68,35 +75,36 @@ void WorkerThread(...)
 > - Copy `lib/x64/debug/OptickCore.dll` and `lib/x64/release/OptickCore.dll` to the debug and release output folders of your project respectively
 
 ## API
-All the available API calls are documented here:<br/>
-https://github.com/bombomby/optick/wiki/Optick-API
-
-## Unreal Engine
-Optick provides a special plugin for UE4. Check more detailed documentation here: <br/>
-https://github.com/bombomby/optick/wiki/UE4-Optick-Plugin <br/>
-https://github.com/bombomby/optick/wiki/UE5-Optick-Plugin <br/>
-![](https://github.com/bombomby/brofiler/blob/gh-pages/images/UE5_OpenOptick.jpg)
+All the available API calls are documented [here](docs/API.md).
 
 ## Samples
-Run [GenerateProjects_gpu.bat](https://github.com/bombomby/optick/blob/master/tools/GenerateProjects_gpu.bat) to generate project files. To compile the samples you'll need to install VulkanSDK. Alternatively you could use [GenerateProjects.bat](https://github.com/bombomby/optick/blob/master/tools/GenerateProjects.bat) to generate only minimal solution with ConsoleApp sample.<br/>
-Open solution `build\vs2017\Optick.sln` with generated samples.
+Add `-DOPTICK_BUILD_SAMPLES=1` to the cmake configuration command line and the generated project will contain the samples available
+to the current platform.
 
-| [WindowsD3D12](https://github.com/bombomby/optick/tree/master/samples/WindowsD3D12) | [WindowsVulkan](https://github.com/bombomby/optick/tree/master/samples/WindowsVulkan) | [ConsoleApp](https://github.com/bombomby/optick/tree/master/samples/ConsoleApp) |
+| [WindowsD3D12](samples/WindowsD3D12) | [WindowsVulkan](samples/WindowsVulkan) | [ConsoleApp](samples/ConsoleApp) |
 | ---------- | ------------ | ------------- |
 | ![WindowsD3D12](docs/images/WindowsD3D12.png) | ![WindowsVulkan](docs/images/WindowsVulkan.png) | ![ConsoleApp](docs/images/ConsoleApp2.png) |
 | DirectX12 multithreading sample with Optick integration | SaschaWillems's vulkan multithreading sample with Optick integration | Basic ConsoleApp with Optick integration  (Windows, Linux, MacOS) |
-
-## Brofiler
-Brofiler has been renamed into Optick starting from v1.2.0.<br/>
-All the future development is going under the new name.<br/>
-Cheatsheet for upgrading to the new version:
-* `BROFILER_FRAME("MainThread");` => `OPTICK_FRAME("MainThread");`
-* `BROFILER_THREAD("WorkerThread");` => `OPTICK_THREAD("WorkerThread");`
-* `BROFILER_CATEGORY("Physics", Brofiler::Color::Green);` => `OPTICK_CATEGORY("Physics", Optick::Category::Physics);`
-* `BROFILER_EVENT(NAME);` => `OPTICK_EVENT(NAME);`
-* `PROFILE;` => `OPTICK_EVENT();`
 
 ## How To Start?
 You can find a short instruction here:<br/>
 https://github.com/bombomby/optick/wiki/How-to-start%3F-(Programmers-Setup)
 
+## FAQ
+
+### Does Optick Relaunched offer console support?
+
+Not at the moment. The GUI client remains backwards compatible with the older captures and server-side code,
+but the maintainers do not have the ability to provide updated sources or binaries for consoles.
+
+### Does Optick Relaunched offer an Unreal plugin?
+
+The original Unreal 4/5 plugin source is still part of the repository, but it is not actively maintained, and
+this project does not provide prebuilt releases of it at the moment. This may change in the future
+if requested by users, feel free to open an issue if you'd be interested.
+
+### Why revive Optick if Tracy exists?
+
+Tracy is a great profiling tool and if you like it, by all means use it. I personally enjoyed using Optick
+for many years and have never made the jump to Tracy (even if my personal projects support both), so
+I decided to spend some time improving it and keeping the project alive. Pick whichever you like best!
