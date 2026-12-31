@@ -16,7 +16,7 @@ endif()
 project(Optick LANGUAGES CXX VERSION 1.3.0)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 14)
 
 # hacks for standalone builds with visual studio
 if(MSVC AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_LIST_DIR)
