@@ -1,10 +1,22 @@
 cmake_minimum_required(VERSION 3.10)
-project(Optick LANGUAGES CXX VERSION 1.3.0)
 
+# Options
+option(OPTICK_USE_VULKAN "Built-in support for Vulkan" OFF)
+option(OPTICK_USE_D3D12 "Built-in support for DirectX 12" OFF)
+option(OPTICK_BUILD_GUI_APP "Build Optick gui viewer app" OFF)
+option(OPTICK_BUILD_SAMPLES "Build Optick sample apps" ${standalone})
+
+option(OPTICK_ENABLED "Enable profiling with Optick" ON)
+option(OPTICK_INSTALL_TARGETS "Should optick be installed? Set to OFF if you use add_subdirectory to include Optick." ON)
+
+if(OPTICK_USE_VULKAN)
+	list(APPEND VCPKG_MANIFEST_FEATURES "vulkan")
+endif()
+
+project(Optick LANGUAGES CXX VERSION 1.3.0)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set(CMAKE_CXX_STANDARD 11)
-
 
 # hacks for standalone builds with visual studio
 if(MSVC AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_LIST_DIR)
@@ -21,11 +33,6 @@ endif()
 file(GLOB OPTICK_SRC "src/*.*")
 source_group("OptickCore" FILES ${OPTICK_SRC})
 
-
-# Enabled
-option(OPTICK_ENABLED "Enable profiling with Optick" ON)
-option(OPTICK_INSTALL_TARGETS "Should optick be installed? Set to OFF if you use add_subdirectory to include Optick." ON)
-
 if(NOT OPTICK_ENABLED)
 	message(STATUS "Optick is disabled")
 	# add dummy target as a replacement
@@ -34,13 +41,6 @@ if(NOT OPTICK_ENABLED)
 	target_compile_definitions(OptickCore PUBLIC USE_OPTICK=0)
 	return()
 endif()
-
-
-# Options
-option(OPTICK_USE_VULKAN "Built-in support for Vulkan" OFF)
-option(OPTICK_USE_D3D12 "Built-in support for DirectX 12" OFF)
-option(OPTICK_BUILD_GUI_APP "Build Optick gui viewer app" OFF)
-option(OPTICK_BUILD_SAMPLES "Build Optick sample apps" ${standalone})
 
 # OptickCore
 add_library(OptickCore SHARED ${OPTICK_SRC})
