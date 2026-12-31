@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.10)
 option(OPTICK_USE_VULKAN "Built-in support for Vulkan" OFF)
 option(OPTICK_USE_D3D12 "Built-in support for DirectX 12" OFF)
 option(OPTICK_BUILD_GUI_APP "Build Optick gui viewer app" OFF)
-option(OPTICK_BUILD_SAMPLES "Build Optick sample apps" ${standalone})
+option(OPTICK_BUILD_SAMPLES "Build Optick sample apps" OFF)
 
 option(OPTICK_ENABLED "Enable profiling with Optick" ON)
 option(OPTICK_INSTALL_TARGETS "Should optick be installed? Set to OFF if you use add_subdirectory to include Optick." ON)
@@ -17,17 +17,6 @@ project(Optick LANGUAGES CXX VERSION 1.3.0)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set(CMAKE_CXX_STANDARD 14)
-
-# hacks for standalone builds with visual studio
-if(MSVC AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_LIST_DIR)
-	message(STATUS "Standalone build")
-	list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/Build")
-	set(CMAKE_CONFIGURATION_TYPES "Debug;Release" CACHE STRING "" FORCE)
-	set(standalone ON)
-else()
-	set(standalone OFF)
-endif()
-
 
 # Sources
 file(GLOB OPTICK_SRC "src/*.*")
