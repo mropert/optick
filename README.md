@@ -86,9 +86,9 @@ to the current platform.
 | ![WindowsD3D12](docs/images/WindowsD3D12.png) | ![WindowsVulkan](docs/images/WindowsVulkan.png) | ![ConsoleApp](docs/images/ConsoleApp2.png) |
 | DirectX12 multithreading sample with Optick integration | SaschaWillems's vulkan multithreading sample with Optick integration | Basic ConsoleApp with Optick integration  (Windows, Linux, MacOS) |
 
-## How To Start?
-You can find a short instruction here:<br/>
-https://github.com/bombomby/optick/wiki/How-to-start%3F-(Programmers-Setup)
+## Building Optick from source
+
+You can find build instructions under [docs/Building.md](docs/Building.md).
 
 ## FAQ
 
